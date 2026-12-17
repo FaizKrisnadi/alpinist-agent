@@ -100,7 +100,8 @@ tests/
 ## Security
 
 - Never commit secrets.
-- Use environment variables for `GEMINI_API_KEY` and `TELEGRAM_BOT_TOKEN`.
+- Use environment variables (or a local, gitignored `.env` copied from `.env.example`) for `GEMINI_API_KEY` and `TELEGRAM_BOT_TOKEN`.
+- Set `TELEGRAM_ALLOWED_USER_IDS` and/or `TELEGRAM_ALLOWED_CHAT_IDS` when running Telegram polling in real mode to restrict who can invoke the bot.
 - Only `.env.example` is provided as a template.
 - See `docs/SECURITY.md`.
 
@@ -111,4 +112,4 @@ tests/
 
 ## Versioning
 
-This repository is release-ready for `v1.0.0`. Use Git tags for immutable replication snapshots.
+This repository is release-ready for `v1.0.0`. Use Git tags for immutable replication snapshots, and `pip install -c requirements.lock -r requirements.txt` for pinned dependency installs.

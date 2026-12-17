@@ -65,7 +65,22 @@ def start_bot(config: Config) -> None:
             "TELEGRAM_BOT_TOKEN is required to start Telegram in real mode (DEMO_MODE=0)."
         )
 
-    handlers = TelegramHandlers(agent=agent, demo_mode=config.demo_mode)
+    if (
+        not config.demo_mode
+        and not config.telegram_allowed_user_ids
+        and not config.telegram_allowed_chat_ids
+    ):
+        LOGGER.warning(
+            "Starting Telegram bot in real mode without TELEGRAM_ALLOWED_USER_IDS or "
+            "TELEGRAM_ALLOWED_CHAT_IDS; any Telegram user can send requests."
+        )
+
+    handlers = TelegramHandlers(
+        agent=agent,
+        demo_mode=config.demo_mode,
+        allowed_user_ids=config.telegram_allowed_user_ids,
+        allowed_chat_ids=config.telegram_allowed_chat_ids,
+    )
     application = Application.builder().token(config.telegram_bot_token).build()
     handlers.register(application)
 

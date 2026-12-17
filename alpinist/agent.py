@@ -30,6 +30,13 @@ class Agent:
             ),
         )
 
+    def _trim_history(self, history: History) -> None:
+        max_messages = self.config.max_history_turns * 2
+        if max_messages <= 0:
+            history.clear()
+        elif len(history) > max_messages:
+            del history[:-max_messages]
+
     def run_once(self, prompt: str, history: History | None = None) -> str:
         cleaned_prompt = prompt.strip()
         if not cleaned_prompt:
@@ -39,6 +46,7 @@ class Agent:
         response = self.provider.generate(cleaned_prompt, history=active_history)
         active_history.append({"role": "user", "content": cleaned_prompt})
         active_history.append({"role": "assistant", "content": response})
+        self._trim_history(active_history)
         return response
 
     def reset_history(self, history: History | None = None) -> None:
