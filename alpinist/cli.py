@@ -7,6 +7,7 @@ import typer
 from alpinist.agent import Agent
 from alpinist.config import Config, ConfigError
 from alpinist.logging_setup import configure_logging
+from alpinist.providers.gemini_provider import ProviderError
 from alpinist.telegram_bot.app import start_bot
 
 app = typer.Typer(help="CLI + Telegram wrapper for the Alpinist agent.")
@@ -36,6 +37,11 @@ def _print_config_health(config: Config) -> list[str]:
     typer.echo(f"gemini_model={config.gemini_model}")
     typer.echo(f"gemini_api_key_present={gemini_key_present}")
     typer.echo(f"telegram_bot_token_present={telegram_token_present}")
+    typer.echo(
+        "telegram_allowlist_configured="
+        f"{bool(config.telegram_allowed_user_ids or config.telegram_allowed_chat_ids)}"
+    )
+    typer.echo(f"max_history_turns={config.max_history_turns}")
 
     if not config.demo_mode and not gemini_key_present:
         issues.append("GEMINI_API_KEY is required in real mode (DEMO_MODE=0).")
@@ -76,6 +82,9 @@ def run_command(
     except ConfigError as exc:
         typer.echo(f"Configuration error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
+    except ProviderError as exc:
+        typer.echo(f"Provider error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
 
 
 @app.command()
@@ -88,6 +97,9 @@ def chat() -> None:
         agent.chat_loop()
     except ConfigError as exc:
         typer.echo(f"Configuration error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    except ProviderError as exc:
+        typer.echo(f"Provider error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
 
 
@@ -118,6 +130,9 @@ def telegram() -> None:
         start_bot(config)
     except ConfigError as exc:
         typer.echo(f"Configuration error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    except ProviderError as exc:
+        typer.echo(f"Provider error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
 
 

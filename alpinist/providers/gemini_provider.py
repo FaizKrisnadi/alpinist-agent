@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+
 from google import genai
 from google.genai import types
 
 from alpinist.providers import History
+
+LOGGER = logging.getLogger(__name__)
 
 
 class ProviderError(RuntimeError):
@@ -18,6 +22,7 @@ class GeminiProvider:
     def __init__(self, api_key: str, model: str, timeout_seconds: int = 20) -> None:
         if not api_key:
             raise ValueError("GeminiProvider requires a non-empty api_key.")
+        self._api_key = api_key
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(timeout=timeout_seconds),
@@ -26,18 +31,33 @@ class GeminiProvider:
         self._timeout_seconds = timeout_seconds
 
     @staticmethod
-    def _render_prompt(prompt: str, history: History | None = None) -> str:
-        if not history:
-            return prompt
+    def _build_contents(prompt: str, history: History | None = None) -> list[types.Content]:
+        contents: list[types.Content] = []
+        if history:
+            for item in history:
+                raw_role = str(item.get("role", "user")).strip().lower()
+                role = "model" if raw_role in {"assistant", "model"} else "user"
+                content = str(item.get("content", "")).strip()
+                if content:
+                    contents.append(
+                        types.Content(
+                            role=role,
+                            parts=[types.Part.from_text(text=content)],
+                        )
+                    )
+        contents.append(
+            types.Content(
+                role="user",
+                parts=[types.Part.from_text(text=prompt)],
+            )
+        )
+        return contents
 
-        lines: list[str] = []
-        for item in history:
-            role = item.get("role", "user")
-            content = item.get("content", "").strip()
-            if content:
-                lines.append(f"{role}: {content}")
-        lines.append(f"user: {prompt}")
-        return "\n".join(lines)
+    def _sanitize_error(self, exc: Exception) -> str:
+        detail = str(exc)
+        if self._api_key:
+            detail = detail.replace(self._api_key, "[REDACTED]")
+        return detail
 
     @staticmethod
     def _extract_text(response: object) -> str | None:
@@ -64,17 +84,23 @@ class GeminiProvider:
         return None
 
     def generate(self, prompt: str, history: History | None = None) -> str:
-        request_text = self._render_prompt(prompt, history=history)
+        contents = self._build_contents(prompt, history=history)
 
         try:
             response = self._client.models.generate_content(
                 model=self._model,
-                contents=request_text,
+                contents=contents,
                 config=types.GenerateContentConfig(temperature=0.2),
             )
         except Exception as exc:  # noqa: BLE001 - provider should gracefully wrap SDK failures
-            message = str(exc).lower()
-            if "timeout" in message:
+            sanitized = self._sanitize_error(exc)
+            LOGGER.warning(
+                "Gemini API request failed (model=%s, error_type=%s): %s",
+                self._model,
+                type(exc).__name__,
+                sanitized,
+            )
+            if "timeout" in sanitized.lower():
                 raise ProviderError(
                     f"Gemini request timed out after {self._timeout_seconds} seconds."
                 ) from exc
